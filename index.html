@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>地圖領土爭霸戰｜Territory Conquest</title>
+<style>
+  :root {
+    --bg: #081321;
+    --bar-bg: rgba(12, 23, 39, 0.94);
+    --panel: #142238;
+    --panel-2: #1c2e4a;
+    --border: rgba(255, 255, 255, 0.14);
+    --text: #f0f6ff;
+    --muted: #9eb3cf;
+    --gold: #f5c451;
+    --red: #f16b70;
+    --blue: #5ea6ff;
+    --green: #4fd69c;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100vh;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+  }
+
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* 頂部精簡狀態列 56px */
+  .topbar {
+    height: 56px;
+    min-height: 56px;
+    padding: 0 14px;
+    background: var(--bar-bg);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    z-index: 10;
+    backdrop-filter: blur(8px);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+  }
+  .brand h1 {
+    font-size: 16px;
+    margin: 0;
+    letter-spacing: 0.4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .round-pill {
+    background: rgba(245, 196, 81, 0.16);
+    border: 1px solid rgba(245, 196, 81, 0.45);
+    color: var(--gold);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
+
+  .scoreboard {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+  }
+  .team-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border);
+    font-size: 12.5px;
+    white-space: nowrap;
+    transition: all 0.2s ease;
+  }
+  .team-chip.active {
+    border-color: var(--gold);
+    background: rgba(245, 196, 81, 0.14);
+    box-shadow: 0 0 10px rgba(245, 196, 81, 0.25);
+  }
+  .team-chip .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .team-chip .red { background: var(--red); }
+  .team-chip .blue { background: var(--blue); }
+  .team-chip .name { font-weight: 800; }
+  .team-chip .meta { color: var(--muted); font-size: 12px; }
+  .team-chip .meta b { color: var(--text); }
+  .items-inline {
+    display: inline-flex;
+    gap: 3px;
+    font-size: 11.5px;
+  }
+
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  button, select {
+    font-family: inherit;
+  }
+  button {
+    border: 0;
+    border-radius: 9px;
+    padding: 7px 12px;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    transition: transform 0.15s ease, filter 0.15s ease, opacity 0.15s ease;
+  }
+  button:hover:not(:disabled) {
+    filter: brightness(1.12);
+    transform: translateY(-1px);
+  }
+  button:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+    transform: none;
+  }
+  .primary { background: var(--gold); color: #142033; }
+  .secondary { background: #263954; color: var(--text); border: 1px solid var(--border); }
+  .danger { background: #7f3746; color: #fff; }
+  .btn-sm { padding: 6px 10px; font-size: 12px; }
+
+  /* 主地圖區：佔滿剩餘螢幕空間 */
+  .map-stage {
+    position: relative;
+    flex: 1;
+    height: calc(100vh - 56px);
+    background: radial-gradient(circle at 50% 45%, #123a59 0%, #0b2439 60%, #071726 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .map-stage::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.038) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.038) 1px, transparent 1px);
+    background-size: 44px 44px;
+    pointer-events: none;
+  }
+
+  .world {
+    width: 100%;
+    height: 100%;
+    display: block;
+    position: relative;
+    z-index: 1;
+  }
+  .land {
+    fill: #244b44;
+    stroke: #6eb39b;
+    stroke-width: 1.4;
+    opacity: 0.94;
+  }
+  .land-island {
+    fill: #2c5a51;
+    stroke: #85cbb2;
+    stroke-width: 1.2;
+  }
+  .land-taiwan {
+    fill: #3d7d6e;
+    stroke: #bdf7e2;
+    stroke-width: 1.6;
+  }
+  .adj-line {
+    stroke: rgba(255, 255, 255, 0.14);
+    stroke-width: 1.1;
+    stroke-dasharray: 4 4;
+    pointer-events: none;
+  }
+  .adj-line.active-link {
+    stroke: rgba(245, 196, 81, 0.72);
+    stroke-width: 2;
+    stroke-dasharray: 5 3;
+  }
+
+  .country-group {
+    cursor: pointer;
+  }
+  .country-pill {
+    stroke: #d9ebdf;
+    stroke-width: 1.3;
+    transition: fill 0.16s ease, stroke 0.16s ease, filter 0.16s ease;
+  }
+  .country-pill.neutral { fill: #5a7b6e; }
+  .country-pill.red { fill: var(--red); stroke: #ffd8da; }
+  .country-pill.blue { fill: var(--blue); stroke: #d6eaff; }
+  .country-pill.available {
+    fill: #4b8e7a;
+    stroke: var(--gold);
+    stroke-width: 2.5;
+    animation: pulseGold 1.5s infinite ease-in-out;
+  }
+  .country-pill.protected {
+    stroke: var(--gold);
+    stroke-width: 3.2;
+    filter: drop-shadow(0 0 6px rgba(245, 196, 81, 0.85));
+  }
+  .country-pill.defense-target {
+    stroke: var(--green);
+    stroke-width: 3.2;
+    filter: drop-shadow(0 0 8px rgba(79, 214, 156, 0.95));
+    animation: pulseGreen 1.1s infinite ease-in-out;
+  }
+  .country-group:hover .country-pill {
+    filter: brightness(1.24);
+  }
+  .country-label {
+    font-size: 9.5px;
+    font-weight: 800;
+    fill: #0d1a2b;
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+  }
+  .country-label.on-dark {
+    fill: #ffffff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+  }
+
+  @keyframes pulseGold {
+    0%, 100% { filter: drop-shadow(0 0 2px rgba(245, 196, 81, 0.45)); }
+    50% { filter: drop-shadow(0 0 9px rgba(245, 196, 81, 1)); }
+  }
+  @keyframes pulseGreen {
+    0%, 100% { filter: drop-shadow(0 0 3px rgba(79, 214, 156, 0.55)); }
+    50% { filter: drop-shadow(0 0 10px rgba(79, 214, 156, 1)); }
+  }
+
+  /* 底部極簡懸浮提示條（不佔用地圖空間） */
+  .bottom-bar {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 8;
+    background: rgba(11, 22, 38, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(8px);
+    padding: 7px 16px;
+    border-radius: 999px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    max-width: 94vw;
+    white-space: nowrap;
+  }
+  .bottom-bar strong { color: var(--gold); }
+  .bottom-bar.defense-active {
+    background: rgba(16, 62, 49, 0.94);
+    border-color: var(--green);
+  }
+
+  /* 輕量浮動提示 Toast */
+  .toast {
+    position: fixed;
+    bottom: 58px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--gold);
+    color: #142033;
+    padding: 9px 18px;
+    border-radius: 10px;
+    font-weight: 800;
+    font-size: 13px;
+    display: none;
+    z-index: 60;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+    max-width: 90vw;
+    text-align: center;
+  }
+  .toast.show { display: block; }
+
+  /* 置中彈跳視窗（答題、開局、商店、規則、結算） */
+  .modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 9, 18, 0.78);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 40;
+  }
+  .modal.show { display: flex; }
+  .dialog {
+    width: min(540px, 100%);
+    max-height: 92vh;
+    overflow-y: auto;
+    background: #14243b;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 18px;
+    padding: 22px;
+    box-shadow: 0 26px 70px rgba(0, 0, 0, 0.65);
+  }
+  .tag {
+    color: var(--gold);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 2px;
+  }
+  .dialog h2 {
+    margin: 3px 0 8px;
+    font-size: 20px;
+  }
+  .smallmuted {
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  .form-group { margin-top: 14px; }
+  .form-group label {
+    display: block;
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 6px;
+    color: #dbe8ff;
+  }
+  .mode-grid, .two-col, .answers, .shopgrid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .mode-btn {
+    background: #20324e;
+    border: 2px solid transparent;
+    color: var(--text);
+    padding: 12px;
+    border-radius: 12px;
+    text-align: left;
+  }
+  .mode-btn.active {
+    border-color: var(--gold);
+    background: rgba(245, 196, 81, 0.14);
+  }
+  .mode-btn small {
+    display: block;
+    font-weight: 400;
+    color: var(--muted);
+    margin-top: 3px;
+    font-size: 11.5px;
+  }
+  .diff-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .diff-btn {
+    background: #20324e;
+    color: var(--text);
+    border: 2px solid transparent;
+    padding: 9px 6px;
+    font-size: 12.5px;
+  }
+  .diff-btn.active {
+    border-color: var(--blue);
+    background: rgba(94, 166, 255, 0.18);
+  }
+  select {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: #0d182b;
+    color: var(--text);
+    font-size: 13.5px;
+  }
+
+  .question {
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.5;
+    margin: 14px 0;
+  }
+  .answers button {
+    text-align: left;
+    background: #233754;
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    padding: 13px;
+    font-size: 14px;
+  }
+  .answers button.correct { background: #1c7c5e; border-color: #5ce6b8; }
+  .answers button.wrong { background: #8c3645; border-color: #ff8e9e; }
+  .answers button.ai-pick { outline: 2px solid var(--gold); }
+  .feedback {
+    min-height: 24px;
+    margin-top: 12px;
+    color: var(--gold);
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .item {
+    background: #20324e;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .item p {
+    font-size: 12px;
+    color: var(--muted);
+    min-height: 36px;
+    margin: 6px 0 10px;
+  }
+  .item button { width: 100%; }
+  .rules-text {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.75;
+  }
+  .rules-text b { color: var(--text); }
+
+  @media (max-width: 820px) {
+    .brand h1 span.title-full { display: none; }
+    .team-chip { padding: 4px 7px; font-size: 11.5px; }
+    .bottom-bar { font-size: 12px; padding: 6px 12px; }
+  }
+  @media (max-width: 560px) {
+    .mode-grid, .two-col, .answers, .shopgrid { grid-template-columns: 1fr; }
+    .topbar { padding: 0 8px; gap: 6px; }
+    .btn-sm { padding: 5px 8px; font-size: 11.5px; }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- 頂部精簡狀態列（56px） -->
+  <header class="topbar">
+    <div class="brand">
+      <h1>🌍 <span class="title-full">地圖領土爭霸戰</span></h1>
+      <span class="round-pill" id="roundPill">第 1 / 10 回合</span>
+    </div>
+
+    <div class="scoreboard">
+      <div class="team-chip active" id="redChip">
+        <span class="dot red"></span>
+        <span class="name">紅隊</span>
+        <span class="meta"><b id="redScore">1</b>國 · 🪙<b id="redGold">100</b></span>
+        <span class="items-inline" id="redItems"></span>
+      </div>
+      <div class="team-chip" id="blueChip">
+        <span class="dot blue"></span>
+        <span class="name" id="blueNameLabel">藍隊</span>
+        <span class="meta"><b id="blueScore">1</b>國 · 🪙<b id="blueGold">100</b></span>
+        <span class="items-inline" id="blueItems"></span>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button class="secondary btn-sm" id="shopBtn" onclick="openShop()">🛒 商店</button>
+      <button class="secondary btn-sm" onclick="showRules()">📖 規則</button>
+      <button class="danger btn-sm" onclick="openSetup()">↻ 重開</button>
+    </div>
+  </header>
+
+  <!-- 主要區域：滿版 SVG 世界地圖 -->
+  <main class="map-stage">
+    <svg class="world" viewBox="0 0 960 520" preserveAspectRatio="xMidYMid meet" role="img" aria-label="世界地圖領土爭霸戰">
+      <!-- 格陵蘭 -->
+      <path class="land-island" d="M275 26 L325 22 L352 46 L332 82 L292 86 L270 60 Z"/>
+      <!-- 北美洲 -->
+      <path class="land" d="M52 88 L112 58 L205 56 L262 78 L272 118 L244 152 L222 186 L230 226 L208 248 L184 228 L146 218 L116 196 L94 154 L58 128 Z"/>
+      <!-- 古巴 -->
+      <path class="land-island" d="M236 226 L266 222 L272 232 L240 236 Z"/>
+      <!-- 南美洲 -->
+      <path class="land" d="M234 256 L292 248 L334 286 L342 336 L316 392 L288 456 L266 472 L254 418 L236 358 L224 298 Z"/>
+      <!-- 歐洲 -->
+      <path class="land" d="M430 112 L462 72 L508 56 L552 72 L566 106 L544 142 L512 162 L468 176 L432 168 L414 144 Z"/>
+      <!-- 英國 -->
+      <path class="land-island" d="M422 104 L434 94 L442 118 L428 128 Z"/>
+      <!-- 非洲 -->
+      <path class="land" d="M422 198 L478 188 L544 202 L582 248 L572 308 L542 378 L508 426 L478 408 L462 346 L438 292 L416 244 Z"/>
+      <!-- 馬達加斯加 -->
+      <path class="land-island" d="M582 362 L594 352 L596 392 L582 396 Z"/>
+      <!-- 亞洲 -->
+      <path class="land" d="M552 72 L642 52 L758 60 L862 88 L896 118 L852 152 L826 196 L802 238 L764 268 L732 292 L696 298 L652 268 L612 248 L566 202 L544 142 Z"/>
+      <!-- 日本 -->
+      <path class="land-island" d="M846 154 L860 166 L856 194 L844 202 L836 184 Z"/>
+      <!-- 台灣 -->
+      <path class="land-taiwan" d="M808 228 Q816 234 813 248 Q806 242 808 228 Z"/>
+      <!-- 菲律賓 -->
+      <path class="land-island" d="M820 260 L834 264 L836 292 L820 296 Z"/>
+      <!-- 印尼群島 -->
+      <path class="land-island" d="M744 328 L804 334 L842 346 L838 358 L792 350 L740 342 Z"/>
+      <!-- 澳洲 -->
+      <path class="land" d="M756 384 L816 374 L862 400 L864 438 L826 458 L774 448 L748 418 Z"/>
+      <!-- 紐西蘭 -->
+      <path class="land-island" d="M886 446 L900 434 L908 456 L892 472 Z"/>
+
+      <g id="linkLayer"></g>
+      <g id="countryLayer"></g>
+    </svg>
+
+    <!-- 底部極簡懸浮提示條 -->
+    <div class="bottom-bar" id="bottomBar">
+      <strong id="turnTitle">🔴 紅隊的回合</strong>
+      <span id="turnText">點選金色脈動外框的國家即可直接答題擴張</span>
+      <button class="secondary btn-sm" id="cancelDefBtn" style="display:none" onclick="cancelDefenseMode()">取消並退回 50 金幣</button>
+    </div>
+  </main>
+</div>
+
+<!-- 浮動提示 Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- 開局設定視窗 -->
+<div class="modal show" id="setupModal">
+  <div class="dialog">
+    <div class="tag">GAME SETUP</div>
+    <h2>⚙️ 開局設定</h2>
+    <div class="smallmuted">選擇對戰模式與起始國家（共 44 國／地區，含台灣）。點選地圖上相鄰中立國家即刻答題！</div>
+
+    <div class="form-group">
+      <label>選擇遊戲模式</label>
+      <div class="mode-grid">
+        <button type="button" class="mode-btn active" id="modePvpBtn" onclick="selectMode('pvp')">
+          模式 1：雙人對戰
+          <small>紅隊玩家 vs 藍隊玩家（同機輪流）</small>
+        </button>
+        <button type="button" class="mode-btn" id="modePveBtn" onclick="selectMode('pve')">
+          模式 2：挑戰 AI 電腦
+          <small>紅隊玩家 vs 藍隊 AI（會思考也會答錯）</small>
+        </button>
+      </div>
+    </div>
+
+    <div class="form-group" id="aiDiffGroup" style="display:none">
+      <label>AI 電腦難度（答對率）</label>
+      <div class="diff-row">
+        <button type="button" class="diff-btn" id="diffEasy" onclick="selectDiff('easy')">簡單（約 55%）</button>
+        <button type="button" class="diff-btn active" id="diffNormal" onclick="selectDiff('normal')">普通（約 72%）</button>
+        <button type="button" class="diff-btn" id="diffHard" onclick="selectDiff('hard')">困難（約 85%）</button>
+      </div>
+    </div>
+
+    <div class="form-group two-col">
+      <div>
+        <label for="redStartSelect">🔴 紅隊起始國家</label>
+        <select id="redStartSelect"></select>
+      </div>
+      <div>
+        <label for="blueStartSelect">🔵 藍隊起始國家</label>
+        <select id="blueStartSelect"></select>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:8px;margin-top:18px;justify-content:flex-end;flex-wrap:wrap">
+      <button class="secondary" onclick="randomizeStarts()">🎲 隨機分配</button>
+      <button class="primary" onclick="confirmSetup()">開始遊戲 🚀</button>
+    </div>
+  </div>
+</div>
+
+<!-- 即點即答視窗 -->
+<div class="modal" id="questionModal">
+  <div class="dialog">
+    <div class="tag">GEOGRAPHY QUIZ</div>
+    <h2 id="quizTitle">領土挑戰</h2>
+    <div class="smallmuted" id="quizSub">回答正確即可佔領該領土</div>
+    <div class="question" id="questionText"></div>
+    <div class="answers" id="answerList"></div>
+    <div class="feedback" id="feedback"></div>
+    <div style="display:flex;justify-content:flex-end;margin-top:14px">
+      <button class="primary" id="nextBtn" onclick="finishQuestion()" style="display:none">完成回合</button>
+    </div>
+  </div>
+</div>
+
+<!-- 戰略道具商店 -->
+<div class="modal" id="shopModal">
+  <div class="dialog">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h2>🛒 戰略道具商店</h2>
+      <button class="secondary btn-sm" onclick="closeShop()">✕</button>
+    </div>
+    <div class="smallmuted" id="shopGold">目前金幣：100</div>
+    <div class="shopgrid">
+      <div class="item">
+        <b>💡 提示卡</b>
+        <p>下一題自動移除一個錯誤選項，提升答對率。</p>
+        <button class="primary" onclick="buyItem('hint', 30)">購買 30 金幣</button>
+      </div>
+      <div class="item">
+        <b>🛡️ 防禦卡</b>
+        <p>自選自己已佔領且未保護的領土套上金色護盾。</p>
+        <button class="primary" onclick="buyItem('shield', 50)">購買 50 金幣</button>
+      </div>
+      <div class="item">
+        <b>🚀 擴張卡</b>
+        <p>下次答對時額外獲得 20 金幣獎勵。</p>
+        <button class="primary" onclick="buyItem('boost', 70)">購買 70 金幣</button>
+      </div>
+      <div class="item">
+        <b>🔍 偵查卡</b>
+        <p>立刻提示目前可擴張的相鄰中立國家。</p>
+        <button class="primary" onclick="buyItem('scout', 40)">購買 40 金幣</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 遊戲結束結算視窗 -->
+<div class="modal" id="endModal">
+  <div class="dialog">
+    <div class="tag">GAME OVER</div>
+    <h2>🏆 領土爭霸結算</h2>
+    <div id="finalResult" class="question" style="font-size:16px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+      <button class="primary" onclick="openSetup()">再玩一局</button>
+    </div>
+  </div>
+</div>
+
+<!-- 遊戲規則視窗 -->
+<div class="modal" id="rulesModal">
+  <div class="dialog">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h2>📖 遊戲規則</h2>
+      <button class="secondary btn-sm" onclick="hideRules()">✕</button>
+    </div>
+    <div class="rules-text" style="margin-top:10px">
+      <p>1. <b>即點即答</b>：點選地圖上金色脈動外框的相鄰中立國家，立刻跳出題目作答。</p>
+      <p>2. <b>模式選擇</b>：支援雙人對戰（PvP）與挑戰 AI 電腦（PvE，AI 依難度機率答錯）。</p>
+      <p>3. <b>答題獎勵</b>：答對即佔領該領土並獲得 30 金幣（擴張卡額外 +20 金幣）；答錯維持中立。</p>
+      <p>4. <b>防禦卡</b>：購買後可直接在大型地圖上點選己方未保護的領土套上金色護盾。</p>
+      <p>5. <b>勝負計算</b>：每隊最多行動 5 次（共 10 回合），<b>領土每國 100 分＋剩餘金幣每 10 金幣 1 分</b>。</p>
+    </div>
+  </div>
+</div>
+
+<script>
+const rawCountries = [
+  ['canada','加拿大',165,86,['usa'],'渥太華','加拿大元','北美洲','尼加拉瀑布','英語與法語'],
+  ['usa','美國',162,148,['canada','mexico','cuba','guatemala'],'華盛頓特區','美元','北美洲','自由女神像','英語'],
+  ['mexico','墨西哥',176,210,['usa','guatemala','cuba'],'墨西哥城','墨西哥披索','北美洲','奇琴伊察','西班牙語'],
+  ['guatemala','瓜地馬拉',214,242,['mexico','usa'],'瓜地馬拉市','瓜地馬拉格查爾','北美洲','蒂卡爾遺址','西班牙語'],
+  ['cuba','古巴',256,226,['mexico','usa'],'哈瓦那','古巴披索','北美洲','哈瓦那舊城','西班牙語'],
+  ['brazil','巴西',304,322,['peru','argentina','chile'],'巴西利亞','巴西雷亞爾','南美洲','基督像','葡萄牙語'],
+  ['peru','秘魯',254,308,['brazil','chile'],'利馬','秘魯索爾','南美洲','馬丘比丘','西班牙語'],
+  ['chile','智利',262,396,['peru','argentina','brazil'],'聖地牙哥','智利披索','南美洲','復活節島石像','西班牙語'],
+  ['argentina','阿根廷',294,412,['brazil','chile'],'布宜諾斯艾利斯','阿根廷披索','南美洲','伊瓜蘇瀑布','西班牙語'],
+  ['uk','英國',432,110,['france','netherlands'],'倫敦','英鎊','歐洲','大笨鐘','英語'],
+  ['france','法國',454,154,['uk','germany','spain','italy','switzerland'],'巴黎','歐元','歐洲','艾菲爾鐵塔','法語'],
+  ['spain','西班牙',430,180,['france','portugal'],'馬德里','歐元','歐洲','聖家堂','西班牙語'],
+  ['portugal','葡萄牙',402,184,['spain'],'里斯本','歐元','歐洲','貝倫塔','葡萄牙語'],
+  ['germany','德國',492,132,['france','netherlands','switzerland','poland'],'柏林','歐元','歐洲','布蘭登堡門','德語'],
+  ['netherlands','荷蘭',470,110,['uk','germany'],'阿姆斯特丹','歐元','歐洲','風車村','荷蘭語'],
+  ['switzerland','瑞士',488,162,['france','germany','italy'],'伯恩','瑞士法郎','歐洲','馬特洪峰','德語、法語、義大利語'],
+  ['italy','義大利',508,184,['france','switzerland','greece'],'羅馬','歐元','歐洲','羅馬競技場','義大利語'],
+  ['sweden','瑞典',518,74,['norway','poland'],'斯德哥爾摩','瑞典克朗','歐洲','瓦薩博物館','瑞典語'],
+  ['norway','挪威',484,68,['sweden'],'奧斯陸','挪威克朗','歐洲','蓋倫格峽灣','挪威語'],
+  ['poland','波蘭',536,130,['germany','sweden','russia'],'華沙','波蘭茲羅提','歐洲','華沙老城','波蘭語'],
+  ['greece','希臘',536,198,['italy','turkey'],'雅典','歐元','歐洲','帕德嫩神殿','希臘語'],
+  ['morocco','摩洛哥',438,228,['egypt','nigeria'],'拉巴特','摩洛哥迪拉姆','非洲','馬拉喀什古城','阿拉伯語與柏柏爾語'],
+  ['nigeria','奈及利亞',482,286,['morocco','egypt','kenya'],'阿布加','奈拉','非洲','祖馬岩','英語'],
+  ['egypt','埃及',538,242,['morocco','nigeria','kenya','saudi','turkey'],'開羅','埃及鎊','非洲','吉薩金字塔','阿拉伯語'],
+  ['kenya','肯亞',554,322,['egypt','southafrica','nigeria'],'奈洛比','肯亞先令','非洲','安博塞利國家公園','斯瓦希里語與英語'],
+  ['southafrica','南非',514,404,['kenya'],'普利托利亞','南非蘭特','非洲','桌山','祖魯語與英語等'],
+  ['russia','俄羅斯',656,92,['poland','china','mongolia','turkey'],'莫斯科','俄羅斯盧布','歐洲與亞洲','紅場','俄語'],
+  ['turkey','土耳其',576,184,['greece','egypt','saudi','russia'],'安卡拉','土耳其里拉','亞洲與歐洲','聖索菲亞大教堂','土耳其語'],
+  ['saudi','沙烏地阿拉伯',608,240,['egypt','turkey','india'],'利雅德','沙烏地里亞爾','亞洲','麥加大清真寺','阿拉伯語'],
+  ['pakistan','巴基斯坦',646,216,['india','china'],'伊斯蘭馬巴德','巴基斯坦盧比','亞洲','費薩爾清真寺','烏爾都語與英語'],
+  ['india','印度',678,256,['saudi','pakistan','china','thailand'],'新德里','印度盧比','亞洲','泰姬瑪哈陵','印地語與英語'],
+  ['mongolia','蒙古',716,134,['russia','china'],'烏蘭巴托','蒙古圖格里克','亞洲','成吉思汗騎馬雕像','蒙古語'],
+  ['china','中國',746,186,['russia','mongolia','pakistan','india','vietnam','korea','japan','taiwan'],'北京','人民幣','亞洲','萬里長城','中文'],
+  ['korea','韓國',804,180,['china','japan'],'首爾','韓元','亞洲','景福宮','韓語'],
+  ['japan','日本',850,180,['china','korea','taiwan','philippines'],'東京','日圓','亞洲','富士山','日語'],
+  ['taiwan','台灣',810,236,['china','japan','philippines'],'台北','新台幣','亞洲','台北101','繁體中文與台語等'],
+  ['thailand','泰國',726,276,['india','vietnam','malaysia'],'曼谷','泰銖','亞洲','大皇宮','泰語'],
+  ['vietnam','越南',768,266,['china','thailand','malaysia','philippines'],'河內','越南盾','亞洲','下龍灣','越南語'],
+  ['malaysia','馬來西亞',748,318,['thailand','vietnam','singapore','indonesia'],'吉隆坡','馬來西亞令吉','亞洲','雙子星塔','馬來語'],
+  ['singapore','新加坡',764,344,['malaysia','indonesia'],'新加坡','新加坡元','亞洲','魚尾獅','英語、華語、馬來語與泰米爾語'],
+  ['indonesia','印尼',808,348,['malaysia','singapore','philippines','australia'],'雅加達','印尼盾','亞洲','婆羅浮屠','印尼語'],
+  ['philippines','菲律賓',828,278,['vietnam','indonesia','japan','taiwan'],'馬尼拉','菲律賓披索','亞洲','巧克力山','菲律賓語與英語'],
+  ['australia','澳洲',812,418,['indonesia','newzealand'],'坎培拉','澳幣','大洋洲','雪梨歌劇院','英語'],
+  ['newzealand','紐西蘭',894,454,['australia'],'威靈頓','紐西蘭元','大洋洲','米爾福德峽灣','英語與毛利語']
+];
+
+const currencyPool = ['美元','歐元','日圓','新台幣','英鎊','加拿大元','澳幣','泰銖','印度盧比','人民幣','巴西雷亞爾','墨西哥披索','韓元'];
+const landmarkPool = ['艾菲爾鐵塔','萬里長城','自由女神像','泰姬瑪哈陵','羅馬競技場','富士山','台北101','吉薩金字塔','雪梨歌劇院','馬丘比丘','大笨鐘','基督像','雙子星塔'];
+const continentPool = ['亞洲','歐洲','非洲','北美洲','南美洲','大洋洲','歐洲與亞洲','亞洲與歐洲'];
+const languagePool = ['英語','西班牙語','法語','葡萄牙語','阿拉伯語','中文','繁體中文與台語等','日語','韓語','德語','泰語','越南語','俄語','瑞典語','荷蘭語','土耳其語','印尼語'];
+
+function makeQuestionSet(c) {
+  const [, n, , , , capital, currency, continent, landmark, language] = c;
+  const make = (question, answer, pool) => {
+    const distractors = [...new Set(pool.filter(v => v !== answer))]
+      .sort(() => Math.random() - 0.5)
+      .slice(0, 3);
+    const opts = [answer, ...distractors].sort(() => Math.random() - 0.5);
+    return { q: question, a: opts, c: opts.indexOf(answer) };
+  };
+  return [
+    make(`${n}的首都是哪一座城市？`, capital, rawCountries.map(v => v[5])),
+    make(`${n}使用的主要貨幣是什麼？`, currency, currencyPool),
+    make(`${n}位於哪一個洲或跨越哪些洲？`, continent, continentPool),
+    make(`哪一個著名地標或景點位於${n}？`, landmark, landmarkPool),
+    make(`${n}的主要語言或官方語言為何？`, language, languagePool)
+  ];
+}
+
+const countries = rawCountries.map(v => ({
+  id: v[0], n: v[1], x: v[2], y: v[3], adj: v[4],
+  owner: null, protected: false,
+  questions: makeQuestionSet(v), questionOrder: [], questionUsed: 0
+}));
+
+let gameMode = 'pvp';
+let aiDiff = 'normal';
+const AI_ACCURACY = { easy: 0.55, normal: 0.72, hard: 0.85 };
+let current = 'red', round = 1, selected = null, questionTarget = null, questionDone = false;
+let setupDone = false, gameOver = false, aiBusy = false, aiTimer = null;
+let defenseMode = false, defenseCostPending = 0;
+
+let players = { red: { gold: 100, correct: 0, turns: 0 }, blue: { gold: 100, correct: 0, turns: 0 } };
+let items = { red: { hint: 0, shield: 0, boost: 0, scout: 0 }, blue: { hint: 0, shield: 0, boost: 0, scout: 0 } };
+
+const $ = id => document.getElementById(id);
+
+function initStartSelects() {
+  const redSel = $('redStartSelect'), blueSel = $('blueStartSelect');
+  redSel.innerHTML = ''; blueSel.innerHTML = '';
+  countries.forEach(c => {
+    const o1 = document.createElement('option'); o1.value = c.id; o1.textContent = c.n; redSel.appendChild(o1);
+    const o2 = document.createElement('option'); o2.value = c.id; o2.textContent = c.n; blueSel.appendChild(o2);
+  });
+  redSel.value = 'taiwan';
+  blueSel.value = 'france';
+}
+
+function selectMode(mode) {
+  gameMode = mode;
+  $('modePvpBtn').classList.toggle('active', mode === 'pvp');
+  $('modePveBtn').classList.toggle('active', mode === 'pve');
+  $('aiDiffGroup').style.display = mode === 'pve' ? 'block' : 'none';
+}
+
+function selectDiff(diff) {
+  aiDiff = diff;
+  $('diffEasy').classList.toggle('active', diff === 'easy');
+  $('diffNormal').classList.toggle('active', diff === 'normal');
+  $('diffHard').classList.toggle('active', diff === 'hard');
+}
+
+function randomizeStarts() {
+  const pool = [...countries].sort(() => Math.random() - 0.5);
+  $('redStartSelect').value = pool[0].id;
+  $('blueStartSelect').value = pool[1].id;
+  toast(`已隨機分配：紅隊「${pool[0].n}」、藍隊「${pool[1].n}」`);
+}
+
+function openSetup() {
+  clearTimeout(aiTimer); aiBusy = false;
+  ['endModal', 'questionModal', 'shopModal', 'rulesModal'].forEach(id => $(id).classList.remove('show'));
+  $('setupModal').classList.add('show');
+}
+
+function confirmSetup() {
+  const rId = $('redStartSelect').value, bId = $('blueStartSelect').value;
+  if (rId === bId) { toast('紅隊與藍隊不能選擇同一個起始國家！'); return; }
+  $('setupModal').classList.remove('show');
+  resetGameState(rId, bId);
+  setupDone = true;
+  $('blueNameLabel').textContent = gameMode === 'pve' ? 'AI 藍隊' : '藍隊';
+  update();
+  toast('遊戲開始！點選金色外框國家即刻答題');
+}
+
+function resetGameState(rId, bId) {
+  clearTimeout(aiTimer); aiBusy = false; gameOver = false;
+  defenseMode = false; defenseCostPending = 0;
+  countries.forEach(c => {
+    c.owner = null; c.protected = false; c.questionOrder = []; c.questionUsed = 0;
+  });
+  countries.find(c => c.id === rId).owner = 'red';
+  countries.find(c => c.id === bId).owner = 'blue';
+  players = { red: { gold: 100, correct: 0, turns: 0 }, blue: { gold: 100, correct: 0, turns: 0 } };
+  items = { red: { hint: 0, shield: 0, boost: 0, scout: 0 }, blue: { hint: 0, shield: 0, boost: 0, scout: 0 } };
+  current = 'red'; round = 1; selected = null;
+}
+
+function ownedCount(team) { return countries.filter(c => c.owner === team).length; }
+function canExpand(c, team = current) {
+  return c.owner === null && countries.some(n => n.owner === team && n.adj.includes(c.id));
+}
+function teamLabel(team) {
+  if (team === 'red') return '🔴 紅隊';
+  return gameMode === 'pve' ? '🤖 藍隊 AI' : '🔵 藍隊';
+}
+
+function renderMap() {
+  const linkLayer = $('linkLayer'), countryLayer = $('countryLayer');
+  linkLayer.innerHTML = ''; countryLayer.innerHTML = '';
+
+  const drawn = new Set();
+  countries.forEach(c => {
+    c.adj.forEach(nid => {
+      const key = [c.id, nid].sort().join('--');
+      if (drawn.has(key)) return;
+      drawn.add(key);
+      const nb = countries.find(x => x.id === nid);
+      if (!nb) return;
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', c.x); line.setAttribute('y1', c.y);
+      line.setAttribute('x2', nb.x); line.setAttribute('y2', nb.y);
+      const isHighlight = setupDone && !gameOver && (
+        (c.owner === current && canExpand(nb)) || (nb.owner === current && canExpand(c))
+      );
+      line.setAttribute('class', 'adj-line' + (isHighlight ? ' active-link' : ''));
+      linkLayer.appendChild(line);
+    });
+  });
+
+  countries.forEach(c => {
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('class', 'country-group');
+    g.addEventListener('click', () => handleCountryClick(c.id));
+
+    const isAvail = setupDone && !gameOver && !defenseMode && !(gameMode === 'pve' && current === 'blue') && canExpand(c);
+    const isDefTarget = defenseMode && c.owner === current && !c.protected;
+
+    const w = Math.max(36, c.n.length * 10.5 + 12);
+    const h = 19;
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    rect.setAttribute('x', c.x - w / 2); rect.setAttribute('y', c.y - h / 2);
+    rect.setAttribute('width', w); rect.setAttribute('height', h); rect.setAttribute('rx', 7);
+
+    let cls = 'country-pill ' + (c.owner || 'neutral');
+    if (c.protected) cls += ' protected';
+    if (isAvail) cls += ' available';
+    if (isDefTarget) cls += ' defense-target';
+    rect.setAttribute('class', cls);
+    g.appendChild(rect);
+
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    text.setAttribute('x', c.x); text.setAttribute('y', c.y + 0.5);
+    text.setAttribute('class', 'country-label' + (c.owner ? ' on-dark' : ''));
+    text.textContent = (c.protected ? '🛡️' : '') + c.n;
+    g.appendChild(text);
+
+    countryLayer.appendChild(g);
+  });
+}
+
+// 點哪個國家直接跳出題目作答
+function handleCountryClick(id) {
+  if (gameOver || !setupDone || aiBusy) return;
+  if (gameMode === 'pve' && current === 'blue') return;
+  if ($('questionModal').classList.contains('show')) return;
+  const c = countries.find(x => x.id === id);
+
+  if (defenseMode) {
+    if (c.owner !== current) { toast('請點選己方已佔領的領土！'); return; }
+    if (c.protected) { toast(`「${c.n}」已經處於防禦狀態了！`); return; }
+    c.protected = true;
+    defenseMode = false;
+    defenseCostPending = 0;
+    toast(`🛡️ 已為「${c.n}」套上金色防禦護盾！`);
+    update();
+    return;
+  }
+
+  if (c.owner) {
+    toast(`「${c.n}」已被${c.owner === 'red' ? '紅隊' : '藍隊'}佔領${c.protected ? '（🛡️ 防禦中）' : ''}`);
+    return;
+  }
+  if (!canExpand(c)) {
+    toast(`只能點選與自己領土相鄰的中立國家（金色脈動外框）！`);
+    return;
+  }
+
+  selected = id;
+  startQuestion(false);
+}
+
+function cancelDefenseMode() {
+  if (!defenseMode) return;
+  defenseMode = false;
+  players[current].gold += defenseCostPending;
+  items[current].shield = Math.max(0, items[current].shield - 1);
+  defenseCostPending = 0;
+  toast('已取消防禦卡，已退回 50 金幣');
+  update();
+}
+
+function startQuestion(isAI = false) {
+  if (!selected) return;
+  const c = countries.find(x => x.id === selected);
+  questionTarget = c;
+  questionDone = false;
+
+  if (!c.questionOrder.length || c.questionUsed >= c.questions.length) {
+    c.questionOrder = [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5);
+    c.questionUsed = 0;
+  }
+  const q = c.questions[c.questionOrder[c.questionUsed++]];
+  questionTarget.currentQuestion = q;
+
+  $('quizTitle').textContent = `${teamLabel(current)}｜挑戰 ${c.n}`;
+  $('quizSub').textContent = isAI
+    ? '🤖 AI 正在思考地理題目中...'
+    : `第 ${c.questionUsed}／5 題｜答對即刻佔領並獲得 30 金幣`;
+  $('questionText').textContent = q.q;
+  $('feedback').textContent = isAI ? '思考中...' : '';
+  $('nextBtn').style.display = 'none';
+
+  const list = $('answerList');
+  list.innerHTML = '';
+  let opts = q.a.map((text, idx) => ({ text, idx }));
+
+  if (!isAI && items[current].hint > 0) {
+    const wrongs = opts.filter(o => o.idx !== q.c);
+    const remove = wrongs[Math.floor(Math.random() * wrongs.length)];
+    opts = opts.filter(o => o.idx !== remove.idx);
+    items[current].hint--;
+    toast('💡 提示卡生效：已移除一個錯誤選項！');
+  }
+
+  opts.forEach(o => {
+    const b = document.createElement('button');
+    b.textContent = o.text;
+    b.dataset.idx = o.idx;
+    if (isAI) b.disabled = true;
+    else b.onclick = () => submitAnswer(o.idx, b, false);
+    list.appendChild(b);
+  });
+
+  $('questionModal').classList.add('show');
+
+  if (isAI) {
+    aiTimer = setTimeout(() => {
+      const acc = AI_ACCURACY[aiDiff] || 0.72;
+      const willBeCorrect = Math.random() < acc;
+      let chosenIdx = q.c;
+      if (!willBeCorrect) {
+        const wrongIndices = [0, 1, 2, 3].filter(i => i !== q.c);
+        chosenIdx = wrongIndices[Math.floor(Math.random() * wrongIndices.length)];
+      }
+      const chosenBtn = [...list.children].find(b => Number(b.dataset.idx) === chosenIdx);
+      if (chosenBtn) chosenBtn.classList.add('ai-pick');
+      submitAnswer(chosenIdx, chosenBtn, true);
+    }, 1100);
+  }
+}
+
+function submitAnswer(chosenIdx, btn, isAI = false) {
+  if (questionDone) return;
+  questionDone = true;
+  const q = questionTarget.currentQuestion;
+  const correct = chosenIdx === q.c;
+
+  [...$('answerList').children].forEach(b => {
+    b.disabled = true;
+    if (Number(b.dataset.idx) === q.c) b.classList.add('correct');
+    else if (b === btn && !correct) b.classList.add('wrong');
+  });
+
+  if (correct) {
+    questionTarget.owner = current;
+    players[current].correct++;
+    const bonus = (!isAI && items[current].boost > 0) ? 20 : 0;
+    const reward = 30 + bonus;
+    players[current].gold += reward;
+    if (!isAI && items[current].boost > 0) items[current].boost--;
+    $('feedback').textContent = `✅ ${isAI ? 'AI 答對了！' : '答對了！'}成功佔領「${questionTarget.n}」，＋${reward} 金幣。`;
+  } else {
+    $('feedback').textContent = `❌ ${isAI ? 'AI 答錯了！' : '答錯了！'}正確答案是「${q.a[q.c]}」。`;
+  }
+
+  $('nextBtn').style.display = 'inline-block';
+  if (isAI) {
+    aiTimer = setTimeout(() => {
+      if ($('questionModal').classList.contains('show')) finishQuestion();
+    }, 1200);
+  }
+}
+
+function finishQuestion() {
+  clearTimeout(aiTimer);
+  $('questionModal').classList.remove('show');
+  selected = null;
+  players[current].turns++;
+
+  if (players.red.turns >= 5 && players.blue.turns >= 5) {
+    update();
+    endGame();
+    return;
+  }
+
+  current = current === 'red' ? 'blue' : 'red';
+  round = Math.min(10, players.red.turns + players.blue.turns + 1);
+  aiBusy = false;
+  update();
+
+  const options = countries.filter(c => canExpand(c));
+  if (!options.length) {
+    toast(`${teamLabel(current)} 無相鄰中立國家，跳過本回合`);
+    aiBusy = true;
+    aiTimer = setTimeout(() => {
+      aiBusy = false;
+      players[current].turns++;
+      if (players.red.turns >= 5 && players.blue.turns >= 5) { update(); endGame(); return; }
+      current = current === 'red' ? 'blue' : 'red';
+      round = Math.min(10, players.red.turns + players.blue.turns + 1);
+      update();
+      maybeRunAITurn();
+    }, 900);
+    return;
+  }
+
+  maybeRunAITurn();
+}
+
+function maybeRunAITurn() {
+  if (gameOver || gameMode !== 'pve' || current !== 'blue') return;
+  const options = countries.filter(c => canExpand(c));
+  if (!options.length) return;
+  aiBusy = true;
+  $('shopBtn').disabled = true;
+  $('turnText').textContent = 'AI 正在挑選擴張目標...';
+  renderMap();
+
+  aiTimer = setTimeout(() => {
+    const pick = options[Math.floor(Math.random() * options.length)];
+    selected = pick.id;
+    $('turnText').textContent = `AI 選擇挑戰「${pick.n}」`;
+    aiTimer = setTimeout(() => startQuestion(true), 650);
+  }, 800);
+}
+
+function renderItemBadges(elId, team) {
+  const bag = items[team];
+  const tags = [];
+  if (bag.hint > 0) tags.push(`💡${bag.hint}`);
+  if (bag.shield > 0) tags.push(`🛡️${bag.shield}`);
+  if (bag.boost > 0) tags.push(`🚀${bag.boost}`);
+  $(elId).innerHTML = tags.map(t => `<span>${t}</span>`).join('');
+}
+
+function update() {
+  renderMap();
+  $('roundPill').textContent = `第 ${round} / 10 回合`;
+  $('redScore').textContent = ownedCount('red');
+  $('blueScore').textContent = ownedCount('blue');
+  $('redGold').textContent = players.red.gold;
+  $('blueGold').textContent = players.blue.gold;
+  renderItemBadges('redItems', 'red');
+  renderItemBadges('blueItems', 'blue');
+
+  $('redChip').classList.toggle('active', current === 'red');
+  $('blueChip').classList.toggle('active', current === 'blue');
+  $('turnTitle').textContent = `${teamLabel(current)}的回合`;
+  $('shopGold').textContent = `目前金幣：${players[current].gold}`;
+
+  const isAITurn = gameMode === 'pve' && current === 'blue';
+  $('shopBtn').disabled = gameOver || !setupDone || isAITurn || defenseMode;
+
+  const bottomBar = $('bottomBar');
+  bottomBar.classList.toggle('defense-active', defenseMode);
+  $('cancelDefBtn').style.display = defenseMode ? 'inline-block' : 'none';
+  if (defenseMode) {
+    $('turnText').textContent = '請點選地圖上己方綠色亮框領土套用防禦護盾';
+  } else if (isAITurn) {
+    $('turnText').textContent = 'AI 思考與行動中...';
+  } else {
+    $('turnText').textContent = '點選金色脈動外框的國家即可直接答題擴張';
+  }
+}
+
+function openShop() {
+  if (gameOver || !setupDone || aiBusy || defenseMode) return;
+  $('shopGold').textContent = `目前金幣：${players[current].gold}`;
+  $('shopModal').classList.add('show');
+}
+function closeShop() { $('shopModal').classList.remove('show'); update(); }
+
+function buyItem(type, cost) {
+  if (players[current].gold < cost) { toast('金幣不足！'); return; }
+  players[current].gold -= cost;
+  items[current][type]++;
+  const names = { hint: '提示卡', shield: '防禦卡', boost: '擴張卡', scout: '偵查卡' };
+
+  if (type === 'shield') {
+    const ownUnprotected = countries.filter(c => c.owner === current && !c.protected);
+    if (!ownUnprotected.length) {
+      players[current].gold += cost; items[current][type]--;
+      toast('目前沒有可保護的未防禦領土');
+      return;
+    }
+    defenseMode = true;
+    defenseCostPending = cost;
+    $('shopModal').classList.remove('show');
+    update();
+    return;
+  }
+
+  if (type === 'scout') {
+    const choices = countries.filter(c => canExpand(c));
+    items[current].scout--;
+    toast(choices.length ? `🔍 可擴張目標：${choices.slice(0, 4).map(c => c.n).join('、')}` : '目前沒有可擴張的相鄰國家');
+    closeShop();
+    return;
+  }
+
+  toast(`已購買 ${names[type]}！`);
+  update();
+}
+
+function endGame() {
+  gameOver = true;
+  clearTimeout(aiTimer);
+  const rTerr = ownedCount('red'), bTerr = ownedCount('blue');
+  const rTotal = rTerr * 100 + Math.floor(players.red.gold / 10);
+  const bTotal = bTerr * 100 + Math.floor(players.blue.gold / 10);
+  const winner = rTotal === bTotal ? '雙方平手！' : rTotal > bTotal ? '🔴 紅隊獲勝！' : `${teamLabel('blue')} 獲勝！`;
+  $('finalResult').innerHTML = `
+    <div style="font-size:22px;margin-bottom:12px;color:var(--gold)">${winner}</div>
+    🔴 紅隊：${rTerr} 國 × 100 ＋ ⌊${players.red.gold}/10⌋ ＝ <b>${rTotal} 分</b><br>
+    ${teamLabel('blue')}：${bTerr} 國 × 100 ＋ ⌊${players.blue.gold}/10⌋ ＝ <b>${bTotal} 分</b>
+  `;
+  $('endModal').classList.add('show');
+}
+
+function showRules() { $('rulesModal').classList.add('show'); }
+function hideRules() { $('rulesModal').classList.remove('show'); }
+
+let toastTimer;
+function toast(msg) {
+  $('toast').textContent = msg;
+  $('toast').classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').classList.remove('show'), 2500);
+}
+
+initStartSelects();
+renderMap();
+update();
+</script>
+</body>
+</html>
